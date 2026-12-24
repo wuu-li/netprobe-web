@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetProbe · 网络诊断可视化</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c232c;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --green: #00e5a0;
+    --blue: #58a6ff;
+    --red: #ff7b72;
+    --amber: #f2cc60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header .logo {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--green), #0b9e73);
+    display: grid; place-items: center;
+    font-weight: 700; color: #06211a; font-size: 18px;
+  }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  main {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    gap: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .card h2 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card .desc { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input, select {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    min-width: 120px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--green); }
+  input.wide { min-width: 260px; flex: 1; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .btn {
+    background: var(--green);
+    color: #06211a;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .btn:hover { opacity: .85; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .output {
+    background: #0a0e14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    min-height: 44px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-x: auto;
+  }
+  .output.empty { color: var(--muted); }
+  .output.err { color: var(--red); }
+  .output.ok { color: var(--green); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    margin: 0 4px 4px 0;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+  }
+  .tag.open { color: var(--green); border-color: var(--green); }
+  .tag.closed { color: var(--muted); }
+  .stat { color: var(--muted); font-size: 12.5px; }
+  .stat b { color: var(--text); }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">N</div>
+  <h1>NetProbe</h1>
+  <span class="sub">网络诊断可视化 · 端口扫描 / 延迟 / DNS / HTTP / 网卡</span>
+</header>
+
+<main>
+
+  <div class="card">
+    <h2><span class="dot"></span>本机网卡信息</h2>
+    <p class="desc">查看主机名、网卡地址、出口 IP 与默认网关。</p>
+    <div class="row">
+      <button class="btn" id="btn-iface">查看网卡信息</button>
+    </div>
+    <div class="output empty" id="out-iface">点击按钮查看</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>TCP 端口扫描</h2>
+    <p class="desc">多线程扫描目标主机的开放端口，识别服务。</p>
+    <div class="row">
+      <div class="field"><label>目标主机</label><input id="scan-host" class="wide" value="127.0.0.1"></div>
+      <div class="field"><label>端口</label><input id="scan-ports" value="22,80,443,8080" style="min-width:180px"></div>
+      <div class="field"><label>超时(s)</label><input id="scan-timeout" type="number" value="0.8" style="width:80px"></div>
+      <div class="field"><label>并发数</label><input id="scan-workers" type="number" value="64" style="width:80px"></div>
+      <button class="btn" id="btn-scan">扫描</button>
+    </div>
+    <div class="output empty" id="out-scan">点击按钮开始扫描</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>TCP 延迟探测</h2>
+    <p class="desc">测量到目标的 TCP 握手往返时间（无需管理员权限）。</p>
+    <div class="row">
+      <div class="field"><label>目标主机</label><input id="ping-host" class="wide" value="baidu.com"></div>
+      <div class="field"><label>端口</label><input id="ping-port" type="number" value="443" style="width:80px"></div>
+      <div class="field"><label>次数</label><input id="ping-count" type="number" value="4" style="width:80px"></div>
+      <button class="btn" id="btn-ping">探测</button>
+    </div>
+    <div class="output empty" id="out-ping">点击按钮开始探测</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>DNS 查询</h2>
+    <p class="desc">查询域名的 DNS 记录，可指定记录类型与服务器。</p>
+    <div class="row">
+      <div class="field"><label>域名</label><input id="dns-domain" class="wide" value="baidu.com"></div>
+      <div class="field"><label>类型</label>
+        <select id="dns-type">
+          <option>A</option><option>AAAA</option><option>CNAME</option>
+          <option>MX</option><option>NS</option><option>TXT</option><option>SOA</option>
+        </select>
+      </div>
+      <div class="field"><label>服务器(留空用系统)</label><input id="dns-server" value="" placeholder="8.8.8.8"></div>
+      <button class="btn" id="btn-dns">查询</button>
+    </div>
+    <div class="output empty" id="out-dns">点击按钮开始查询</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>HTTP/HTTPS 探测</h2>
+    <p class="desc">探测网址的状态码、响应耗时、响应头与 TLS 版本。</p>
+    <div class="row">
+      <div class="field"><label>网址</label><input id="http-url" class="wide" value="https://www.baidu.com"></div>
+      <div class="field"><label>方法</label>
+        <select id="http-method"><option>HEAD</option><option>GET</option></select>
+      </div>
+      <div class="field" style="justify-content:flex-end"><label>&nbsp;</label>
+        <label class="check"><input type="checkbox" id="http-insecure">跳过证书校验</label>
+      </div>
+      <button class="btn" id="btn-http">探测</button>
+    </div>
+    <div class="output empty" id="out-http">点击按钮开始探测</div>
+  </div>
+
+</main>
+
+<footer>NetProbe · 纯 Python 标准库 · 请仅对已获授权的目标使用</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function callApi(action, params) {
+  const resp = await fetch('/api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, params })
+  });
+  return resp.json();
+}
+
+function render(el, text, cls) {
+  el.className = 'output ' + (cls || '');
+  el.textContent = text;
+}
+
+function num(id) { return parseFloat($(id).value) || 0; }
+
+$('btn-iface').onclick = async () => {
+  const btn = $('btn-iface'); btn.disabled = true;
+  try {
+    const r = await callApi('iface', {});
+    if (r.ok) {
+      render($('out-iface'),
+        '主机名：' + r.hostname + '\n' +
+        '网卡地址：' + (r.addresses.join(', ') || '无') + '\n' +
+        '出口 IP：' + (r.outbound_ip || '无') + '\n' +
+        '默认网关：' + (r.gateway || '无'), 'ok');
+    } else render($('out-iface'), r.error || '执行失败', 'err');
+  } finally { btn.disabled = false; }
+};
+
+$('btn-scan').onclick = async () => {
+  const btn = $('btn-scan'); btn.disabled = true;
+  try {
+    const r = await callApi('scan', {
+      host: $('scan-host').value,
+      ports: $('scan-ports').value,
+      timeout: num('scan-timeout'),
+      workers: num('scan-workers')
+    });
+    if (!r.ok) { render($('out-scan'), r.error || '执行失败', 'err'); return; }
+    const open = r.results.filter(x => x.open);
+    let html = '目标：' + r.host + '　扫描端口：' + r.total + '　开放：' + r.open + '\n';
+    if (open.length === 0) { render($('out-scan'), html + '(无开放端口)', 'ok'); return; }
+    html += open.map(x => '　' + x.port + '  ' + (x.service || '') + (x.banner ? '  | ' + x.banner : '')).join('\n');
+    render($('out-scan'), html, 'ok');
+  } finally { btn.disabled = false; }
+};
+
+$('btn-ping').onclick = async () => {
+  const btn = $('btn-ping'); btn.disabled = true;
+  try {
+    const r = await callApi('ping', {
+      host: $('ping-host').value,
+      port: num('ping-port'),
+      count: num('ping-count'),
+      timeout: 1
+    });
+    if (!r.ok) { render($('out-ping'), r.error || '执行失败', 'err'); return; }
+    render($('out-ping'),
+      'TCP 探测 ' + r.host + ':' + r.port + '\n' +
+      '发送：' + r.sent + '　收到：' + r.received + '　丢包：' + r.loss + '%\n' +
+      'RTT  最小/平均/最大/抖动 = ' + r.min_ms + ' / ' + r.avg_ms + ' / ' + r.max_ms + ' / ' + r.jitter_ms + ' ms', 'ok');
+  } finally { btn.disabled = false; }
+};
+
+$('btn-dns').onclick = async () => {
+  const btn = $('btn-dns'); btn.disabled = true;
+  try {
+    const r = await callApi('dns', {
+      domain: $('dns-domain').value,
+      type: $('dns-type').value,
+      server: $('dns-server').value
+    });
+    if (!r.ok) { render($('out-dns'), r.error || '执行失败', 'err'); return; }
+    if (r.records.length === 0) { render($('out-dns'), '无记录', 'ok'); return; }
+    const lines = r.records.map(x => x.name + '　' + x.type + '　TTL ' + x.ttl + '　' + x.value);
+    render($('out-dns'), lines.join('\n'), 'ok');
+  } finally { btn.disabled = false; }
+};
+
+$('btn-http').onclick = async () => {
+  const btn = $('btn-http'); btn.disabled = true;
+  try {
+    const r = await callApi('http', {
+      url: $('http-url').value,
+      method: $('http-method').value,
+      timeout: 3,
+      insecure: $('http-insecure').checked ? 'on' : ''
+    });
+    if (r.error) { render($('out-http'), r.url + ' → ' + r.error, 'err'); return; }
+    let html = r.url + ' → ' + r.status + ' ' + r.reason + ' (' + r.elapsed_ms + ' ms)';
+    if (r.tls) html += '\nTLS：' + r.tls;
+    html += '\n响应头：\n';
+    Object.entries(r.headers).slice(0, 8).forEach(([k, v]) => { html += '  ' + k + ': ' + v + '\n'; });
+    render($('out-http'), html, 'ok');
+  } finally { btn.disabled = false; }
+};
+</script>
+</body>
+</html>
